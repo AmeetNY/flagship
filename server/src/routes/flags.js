@@ -15,6 +15,7 @@ const asString = (v, name) => {
 };
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const ENVIRONMENTS = ['dev', 'staging', 'prod'];
+const PATCHABLE = ['name', 'description', 'enabled', 'rollout', 'rules', 'tags', 'environment'];
 
 // ---- Evaluate -------------------------------------------------------------
 router.post(
@@ -82,16 +83,23 @@ router.get(
 router.patch(
   '/:key',
   wrap(async (req, res) => {
-    const before = await Flag.findOneAndUpdate({ key: req.params.key }, req.body);
-    if (!before) return res.status(404).json({ error: 'Flag not found' });
+    const flag = await Flag.findOne({ key: req.params.key });
+    if (!flag) return res.status(404).json({ error: 'Flag not found' });
+
+    const before = flag.toObject();
+    for (const field of PATCHABLE) {
+      if (req.body[field] !== undefined) flag.set(field, req.body[field]);
+    }
+    await flag.save(); // runs validators; a ValidationError becomes a 400 via the FLAG-108 handler
+
     await record({
-      flagKey: req.params.key,
+      flagKey: flag.key,
       action: 'update',
       actor: req.actor,
-      before: before.toObject(),
-      after: req.body,
+      before,
+      after: flag.toObject(),
     });
-    res.json(before);
+    res.json(flag);
   })
 );
 
