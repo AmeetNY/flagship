@@ -11,7 +11,8 @@ const ruleSchema = new mongoose.Schema(
 
 const flagSchema = new mongoose.Schema(
   {
-    key: { type: String, required: true, unique: true, trim: true },
+    key: { type: String, required: true, unique: true, trim: true,
+    match: [/^[a-z0-9][a-z0-9-]{0,63}$/, 'key must be lowercase kebab-case, max 64 chars'] },
     name: { type: String, required: true, trim: true },
     description: { type: String, default: '' },
     enabled: { type: Boolean, default: false },
