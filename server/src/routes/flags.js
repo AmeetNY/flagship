@@ -7,6 +7,14 @@ const { evaluate } = require('../lib/evaluate');
 const router = express.Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
+const badRequest = (msg) => Object.assign(new Error(msg), { status: 400 });
+const asString = (v, name) => {
+  if (v === undefined || v === '') return undefined;
+  if (typeof v !== 'string') throw badRequest(`${name} must be a string`);
+  return v;
+};
+const ENVIRONMENTS = ['dev', 'staging', 'prod'];
+
 // ---- Evaluate -------------------------------------------------------------
 router.post(
   '/evaluate',
@@ -22,18 +30,21 @@ router.post(
 router.get(
   '/',
   wrap(async (req, res) => {
+    const search = asString(req.query.search, 'search');
+    const tag = asString(req.query.tag, 'tag');
+    const environment = asString(req.query.environment, 'environment');
+    if (environment && !ENVIRONMENTS.includes(environment)) {
+      throw badRequest(`environment must be one of: ${ENVIRONMENTS.join(', ')}`);
+    }
+
+    const filter = {};
+    if (search) filter.$or = [{ name: { $regex: search } }, { key: { $regex: search } }];
+    if (tag) filter.tags = tag;
+    if (environment) filter.environment = environment;
+
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 20;
 
-    const filter = {};
-    if (req.query.search) {
-      filter.$or = [
-        { name: { $regex: req.query.search } },
-        { key: { $regex: req.query.search } },
-      ];
-    }
-    if (req.query.tag) filter.tags = req.query.tag;
-    if (req.query.environment) filter.environment = req.query.environment;
 
     const flags = await Flag.find(filter)
       .sort({ key: 1 })
