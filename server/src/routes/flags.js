@@ -99,10 +99,12 @@ router.patch(
 router.post(
   '/:key/toggle',
   wrap(async (req, res) => {
-    const flag = await Flag.findOne({ key: req.params.key });
+    const flag = await Flag.findOneAndUpdate(
+      { key: req.params.key },
+      [{ $set: { enabled: { $not: '$enabled' } } }],
+      { new: true }
+    );
     if (!flag) return res.status(404).json({ error: 'Flag not found' });
-    flag.enabled = !flag.enabled;
-    await flag.save();
     res.json(flag);
   })
 );
