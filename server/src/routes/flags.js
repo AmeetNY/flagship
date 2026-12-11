@@ -107,13 +107,22 @@ router.patch(
 router.post(
   '/:key/toggle',
   wrap(async (req, res) => {
-    const flag = await Flag.findOneAndUpdate(
+    const after = await Flag.findOneAndUpdate(
       { key: req.params.key },
       [{ $set: { enabled: { $not: '$enabled' } } }],
       { new: true }
     );
-    if (!flag) return res.status(404).json({ error: 'Flag not found' });
-    res.json(flag);
+    if (!after) return res.status(404).json({ error: 'Flag not found' });
+
+    const before = { ...after.toObject(), enabled: !after.enabled };
+    await record({
+      flagKey: after.key,
+      action: 'toggle',
+      actor: req.actor,
+      before,
+      after: after.toObject(),
+    });
+    res.json(after);
   })
 );
 
@@ -123,6 +132,7 @@ router.delete(
   wrap(async (req, res) => {
     const flag = await Flag.findOneAndDelete({ key: req.params.key });
     if (!flag) return res.status(404).json({ error: 'Flag not found' });
+    await record({ flagKey: flag.key, action: 'delete', actor: req.actor, before: flag.toObject() });
     res.status(204).end();
   })
 );
@@ -131,7 +141,7 @@ router.delete(
 router.get(
   '/:key/audit',
   wrap(async (req, res) => {
-    const logs = await AuditLog.find({ flagKey: req.params.key });
+    const logs = await AuditLog.find({ flagKey: req.params.key }).sort({ createdAt: -1, _id: -1 });
     res.json(logs);
   })
 );
