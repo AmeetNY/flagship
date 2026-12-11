@@ -1,11 +1,11 @@
-/**
- * Pure flag evaluation. No I/O here so it is easy to unit test.
- *
- * Intended semantics (see docs in README):
- *   1. A disabled flag is OFF for everyone (kill switch).
- *   2. If any targeting rule matches the user, the flag is ON.
- *   3. Otherwise the user is bucketed 0-99 and receives the flag if bucket < rollout.
- */
+
+const crypto = require('crypto');
+
+/** Deterministic bucket 0-99 per (flag, user): sticky for a user, independent across flags. */
+const bucketFor = (key, userId) =>
+  crypto.createHash('md5').update(`${key}:${userId}`).digest().readUInt32BE(0) % 100;
+
+// ...matchesRule...
 function matchesRule(rule, attrs) {
   const actual = attrs[rule.attribute];
   switch (rule.operator) {
@@ -20,10 +20,19 @@ function matchesRule(rule, attrs) {
   }
 }
 
+/**
+ * Pure flag evaluation. No I/O here so it is easy to unit test.
+ *
+ * Intended semantics (see docs in README):
+ *   1. A disabled flag is OFF for everyone (kill switch).
+ *   2. If any targeting rule matches the user, the flag is ON.
+ *   3. Otherwise the user is bucketed 0-99 and receives the flag if bucket < rollout.
+ */
+
 function evaluate(flag, user = {}) {
   const attrs = user.attributes || {};
 
-  // fix FLAG-102 
+  // Kill switch: a disabled flag is OFF for everyone, even users matching a targeting rule.
   if (!flag.enabled) {
     return { value: false, reason: 'DISABLED' };
   }
@@ -32,8 +41,8 @@ function evaluate(flag, user = {}) {
     return { value: true, reason: 'RULE_MATCH' };
   }
 
-  const bucket = Math.floor(Math.random() * 100);
-  if (bucket <= flag.rollout) {
+  const bucket = bucketFor(flag.key, user.id);
+  if (bucket < flag.rollout) {
     return { value: true, reason: 'ROLLOUT' };
   }
   return { value: false, reason: 'ROLLOUT_EXCLUDED' };
