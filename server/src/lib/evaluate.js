@@ -23,12 +23,13 @@ function matchesRule(rule, attrs) {
 function evaluate(flag, user = {}) {
   const attrs = user.attributes || {};
 
-  if ((flag.rules || []).some((r) => matchesRule(r, attrs))) {
-    return { value: true, reason: 'RULE_MATCH' };
-  }
-
+  // fix FLAG-102 
   if (!flag.enabled) {
     return { value: false, reason: 'DISABLED' };
+  }
+
+  if ((flag.rules || []).some((r) => matchesRule(r, attrs))) {
+    return { value: true, reason: 'RULE_MATCH' };
   }
 
   const bucket = Math.floor(Math.random() * 100);
