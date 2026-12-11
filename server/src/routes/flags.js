@@ -13,6 +13,7 @@ const asString = (v, name) => {
   if (typeof v !== 'string') throw badRequest(`${name} must be a string`);
   return v;
 };
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const ENVIRONMENTS = ['dev', 'staging', 'prod'];
 
 // ---- Evaluate -------------------------------------------------------------
@@ -38,20 +39,22 @@ router.get(
     }
 
     const filter = {};
-    if (search) filter.$or = [{ name: { $regex: search } }, { key: { $regex: search } }];
+    if (search) {
+      const rx = { $regex: escapeRegex(search), $options: 'i' };
+      filter.$or = [{ name: rx }, { key: rx }];
+    }
     if (tag) filter.tags = tag;
     if (environment) filter.environment = environment;
 
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 20;
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
 
+    const [data, total] = await Promise.all([
+      Flag.find(filter).sort({ key: 1 }).skip((page - 1) * limit).limit(limit),
+      Flag.countDocuments(filter),
+    ]);
 
-    const flags = await Flag.find(filter)
-      .sort({ key: 1 })
-      .skip(page * limit)
-      .limit(limit);
-
-    res.json({ data: flags, page, limit, total: flags.length });
+    res.json({ data, page, limit, total });
   })
 );
 
